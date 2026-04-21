@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ComPDF IG – Version A</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  :root {
+    --bg:          oklch(9%  0.06  261);
+    --surface:     oklch(13% 0.07  261);
+    --surface-2:   oklch(17% 0.08  261);
+    --border:      oklch(22% 0.06  261);
+    --border-dim:  oklch(18% 0.05  261);
+    --text-hi:     oklch(97% 0.005 261);
+    --text-mid:    oklch(72% 0.02  261);
+    --text-lo:     oklch(48% 0.03  261);
+    --orange:      oklch(60% 0.19  35);
+    --orange-dim:  oklch(45% 0.14  35);
+    --orange-glow: oklch(60% 0.19  35 / 0.18);
+    --mono: 'JetBrains Mono', 'Fira Code', monospace;
+    --sans: 'Inter', system-ui, sans-serif;
+  }
+
+  html, body {
+    width: 1080px;
+    height: 1080px;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  .canvas {
+    width: 1080px;
+    height: 1080px;
+    background: var(--bg);
+    display: grid;
+    grid-template-rows: 1fr auto;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* ── Background grid ── */
+  .bg-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(oklch(100% 0 0 / 0.025) 1px, transparent 1px),
+      linear-gradient(90deg, oklch(100% 0 0 / 0.025) 1px, transparent 1px);
+    background-size: 54px 54px;
+    pointer-events: none;
+  }
+
+  /* Radial vignette */
+  .bg-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      ellipse 70% 60% at 30% 40%,
+      transparent 0%,
+      oklch(9% 0.06 261 / 0.7) 100%
+    );
+    pointer-events: none;
+  }
+
+  /* ── Top bar ── */
+  .topbar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 48px;
+    border-bottom: 1px solid var(--border-dim);
+    background: oklch(9% 0.06 261 / 0.8);
+    backdrop-filter: blur(8px);
+    z-index: 10;
+  }
+
+  .topbar-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-hi);
+    letter-spacing: -0.02em;
+  }
+
+  .topbar-logo-mark {
+    width: 24px;
+    height: 24px;
+    background: var(--orange);
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: oklch(9% 0.06 261);
+    letter-spacing: -0.04em;
+  }
+
+  .topbar-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--orange);
+    background: var(--orange-glow);
+    border: 1px solid oklch(60% 0.19 35 / 0.35);
+    padding: 3px 10px;
+    border-radius: 3px;
+    letter-spacing: 0.04em;
+  }
+
+  /* ── Main layout ── */
+  .main {
+    position: absolute;
+    top: 52px;
+    bottom: 100px;
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    align-items: center;
+    padding: 0;
+  }
+
+  /* ── Left panel ── */
+  .left {
+    padding: 56px 40px 56px 56px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: relative;
+  }
+
+  .tag-line {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--orange);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tag-line::before {
+    content: '';
+    width: 20px;
+    height: 1px;
+    background: var(--orange);
+    display: block;
+  }
+
+  .headline {
+    font-family: var(--sans);
+    font-size: 44px;
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    color: var(--text-hi);
+    margin-bottom: 28px;
+  }
+
+  .headline em {
+    font-style: normal;
+    color: var(--orange);
+  }
+
+  .sub {
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--text-mid);
+    line-height: 1.6;
+    margin-bottom: 36px;
+    max-width: 360px;
+  }
+
+  /* Integrations row */
+  .integrations {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 44px;
+  }
+
+  .int-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-lo);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .int-pills {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .pill {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-mid);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 5px 12px;
+    border-radius: 4px;
+    letter-spacing: 0.01em;
+  }
+
+  .pill.hi {
+    color: var(--text-hi);
+    border-color: oklch(35% 0.05 261);
+  }
+
+  /* CTA */
+  .cta-row {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .cta-btn {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: oklch(9% 0.06 261);
+    background: var(--orange);
+    border: none;
+    padding: 12px 24px;
+    border-radius: 5px;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+  }
+
+  .cta-link {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-lo);
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cta-link::after {
+    content: '→';
+    color: var(--orange);
+  }
+
+  /* ── Right panel — Code window ── */
+  .right {
+    padding: 36px 56px 36px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .code-window {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px oklch(100% 0 0 / 0.04),
+      0 24px 48px oklch(0% 0 0 / 0.5),
+      0 0 80px var(--orange-glow);
+  }
+
+  .code-titlebar {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding: 12px 16px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border-dim);
+    justify-content: space-between;
+  }
+
+  .code-dots {
+    display: flex;
+    gap: 6px;
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  .dot-r { background: oklch(55% 0.18 25); }
+  .dot-y { background: oklch(72% 0.18 80); }
+  .dot-g { background: oklch(62% 0.18 145); }
+
+  .code-tabs {
+    display: flex;
+    gap: 2px;
+  }
+
+  .code-tab {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-lo);
+    padding: 4px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .code-tab.active {
+    color: var(--text-hi);
+    background: oklch(22% 0.06 261);
+  }
+
+  .code-body {
+    padding: 22px 24px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.75;
+    color: var(--text-hi);
+    tab-size: 2;
+  }
+
+  .c-kw   { color: oklch(72% 0.14 285); } /* purple-ish → keyword */
+  .c-fn   { color: oklch(78% 0.16 190); } /* teal → function */
+  .c-str  { color: oklch(68% 0.15 145); } /* green → string */
+  .c-num  { color: oklch(70% 0.18 55);  } /* amber → number */
+  .c-cm   { color: var(--text-lo); font-style: italic; }
+  .c-var  { color: var(--text-hi); }
+  .c-op   { color: var(--text-mid); }
+  .c-attr { color: oklch(68% 0.15 220); } /* sky → attr */
+  .c-acc  { color: var(--orange); font-weight: 600; }
+
+  .code-line {
+    display: flex;
+    gap: 16px;
+  }
+
+  .ln {
+    color: var(--text-lo);
+    user-select: none;
+    min-width: 18px;
+    text-align: right;
+    font-size: 11px;
+    opacity: 0.5;
+  }
+
+  .lc { flex: 1; }
+
+  /* Inline highlight line */
+  .hl-line {
+    background: oklch(60% 0.19 35 / 0.07);
+    margin: 0 -24px;
+    padding: 0 24px;
+    border-left: 2px solid var(--orange);
+  }
+
+  /* ── Second code window (JS) ── */
+  .code-window-sm {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    opacity: 0.72;
+  }
+
+  .code-body-sm {
+    padding: 14px 18px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.65;
+    color: var(--text-mid);
+  }
+
+  /* ── Bottom stats bar ── */
+  .stats-bar {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 100px;
+    border-top: 1px solid var(--border-dim);
+    background: oklch(11% 0.065 261 / 0.9);
+    display: grid;
+    grid-template-columns: 1fr 1px 1fr 1px 1fr;
+    align-items: center;
+    padding: 0 72px;
+    z-index: 10;
+  }
+
+  .stat-divider {
+    background: var(--border);
+    height: 36px;
+  }
+
+  .stat-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .stat-num {
+    font-family: var(--mono);
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--text-hi);
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+
+  .stat-num span {
+    color: var(--orange);
+  }
+
+  .stat-label {
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-lo);
+    letter-spacing: 0.02em;
+  }
+
+  /* ── Decorative elements ── */
+  .deco-dot {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--orange);
+    box-shadow: 0 0 12px var(--orange);
+  }
+
+  .deco-line-h {
+    position: absolute;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--orange-dim), transparent);
+  }
+
+  .deco-corner {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border-color: var(--orange-dim);
+    border-style: solid;
+    border-width: 0;
+  }
+
+</style>
+</head>
+<body>
+<div class="canvas">
+
+  <!-- Background decoration -->
+  <div class="bg-grid"></div>
+  <div class="bg-vignette"></div>
+
+  <!-- Decorative accents -->
+  <div class="deco-dot" style="top:52px;left:540px;transform:translateY(-50%)"></div>
+  <div class="deco-line-h" style="top:312px;left:0;right:0;opacity:0.3"></div>
+  <div class="deco-dot" style="top:312px;left:540px"></div>
+  <!-- Corner markers on code window -->
+  <div class="deco-corner" style="top:128px;right:54px;border-top-width:1px;border-right-width:1px;border-color:var(--orange-dim)"></div>
+
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="topbar-logo">
+      <div class="topbar-logo-mark">CP</div>
+      ComPDF
+      <span style="color:var(--text-lo);font-weight:300;font-size:13px;margin-left:2px">/ Developer API</span>
+    </div>
+    <div class="topbar-badge">v3.2 · stable</div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="main">
+
+    <!-- LEFT: Copy -->
+    <div class="left">
+      <div class="tag-line">PDF Infrastructure · AI-Ready</div>
+
+      <h1 class="headline">
+        The PDF API That<br>
+        Plugs Into Your<br>
+        <em>AI Stack.</em>
+      </h1>
+
+      <p class="sub">
+        Parse, extract, edit, and render PDFs programmatically.
+        Designed to integrate with your LLM pipelines — not fight them.
+      </p>
+
+      <div class="integrations">
+        <div class="int-label">Works with</div>
+        <div class="int-pills">
+          <div class="pill hi">LangChain</div>
+          <div class="pill hi">OpenAI</div>
+          <div class="pill hi">LlamaIndex</div>
+          <div class="pill">custom LLM</div>
+          <div class="pill">REST · SDK</div>
+        </div>
+      </div>
+
+      <div class="cta-row">
+        <button class="cta-btn">Start Free →</button>
+        <a class="cta-link" href="#">Read the docs</a>
+      </div>
+    </div>
+
+    <!-- RIGHT: Code -->
+    <div class="right">
+
+      <!-- Python snippet -->
+      <div class="code-window">
+        <div class="code-titlebar">
+          <div class="code-dots">
+            <div class="dot dot-r"></div>
+            <div class="dot dot-y"></div>
+            <div class="dot dot-g"></div>
+          </div>
+          <div class="code-tabs">
+            <div class="code-tab active">extract.py</div>
+            <div class="code-tab">pipeline.js</div>
+          </div>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--text-lo)">Python 3.11</div>
+        </div>
+        <div class="code-body">
+          <div class="code-line">
+            <span class="ln">1</span>
+            <span class="lc"><span class="c-kw">from</span> <span class="c-var">compdf</span> <span class="c-kw">import</span> <span class="c-fn">PDFClient</span></span>
+          </div>
+          <div class="code-line">
+            <span class="ln">2</span>
+            <span class="lc"><span class="c-kw">from</span> <span class="c-var">langchain.schema</span> <span class="c-kw">import</span> <span class="c-fn">Document</span></span>
+          </div>
+          <div class="code-line">
+            <span class="ln">3</span>
+            <span class="lc"></span>
+          </div>
+          <div class="code-line">
+            <span class="ln">4</span>
+            <span class="lc"><span class="c-cm"># Initialize with your API key</span></span>
+          </div>
+          <div class="code-line hl-line">
+            <span class="ln">5</span>
+            <span class="lc"><span class="c-var">client</span> <span class="c-op">=</span> <span class="c-fn">PDFClient</span>(<span class="c-attr">api_key</span><span class="c-op">=</span><span class="c-str">"cpdf_sk_..."</span>)</span>
+          </div>
+          <div class="code-line">
+            <span class="ln">6</span>
+            <span class="lc"></span>
+          </div>
+          <div class="code-line">
+            <span class="ln">7</span>
+            <span class="lc"><span class="c-cm"># Extract structured content for LLM ingestion</span></span>
+          </div>
+          <div class="code-line hl-line">
+            <span class="ln">8</span>
+            <span class="lc"><span class="c-var">result</span> <span class="c-op">=</span> <span class="c-var">client</span><span class="c-op">.</span><span class="c-fn">extract</span>(<span class="c-attr">file</span><span class="c-op">=</span><span class="c-str">"report.pdf"</span>, <span class="c-attr">mode</span><span class="c-op">=</span><span class="c-acc">"ai_ready"</span>)</span>
+          </div>
+          <div class="code-line">
+            <span class="ln">9</span>
+            <span class="lc"></span>
+          </div>
+          <div class="code-line">
+            <span class="ln">10</span>
+            <span class="lc"><span class="c-cm"># Drop directly into LangChain Document</span></span>
+          </div>
+          <div class="code-line">
+            <span class="ln">11</span>
+            <span class="lc"><span class="c-var">docs</span> <span class="c-op">=</span> [<span class="c-fn">Document</span>(<span class="c-attr">page_content</span><span class="c-op">=</span><span class="c-var">p</span><span class="c-op">.</span><span class="c-var">text</span>,</span>
+          </div>
+          <div class="code-line">
+            <span class="ln">12</span>
+            <span class="lc">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="c-attr">metadata</span><span class="c-op">=</span><span class="c-var">p</span><span class="c-op">.</span><span class="c-var">meta</span>) <span class="c-kw">for</span> <span class="c-var">p</span> <span class="c-kw">in</span> <span class="c-var">result</span><span class="c-op">.</span><span class="c-var">pages</span>]</span>
+          </div>
+          <div class="code-line">
+            <span class="ln">13</span>
+            <span class="lc"></span>
+          </div>
+          <div class="code-line">
+            <span class="ln">14</span>
+            <span class="lc"><span class="c-cm"># Token count, tables, layout — all included</span></span>
+          </div>
+          <div class="code-line">
+            <span class="ln">15</span>
+            <span class="lc"><span class="c-fn">print</span>(<span class="c-var">result</span><span class="c-op">.</span><span class="c-var">token_estimate</span>, <span class="c-var">result</span><span class="c-op">.</span><span class="c-var">tables</span><span class="c-op">.</span><span class="c-var">count</span>)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- JS / curl snippet -->
+      <div class="code-window-sm">
+        <div class="code-body-sm">
+          <span style="color:var(--text-lo);font-family:var(--mono);font-size:10px;">$ curl</span>
+          &nbsp;
+          <span style="font-family:var(--mono);font-size:11.5px;color:oklch(68% 0.15 190);">https://api.compdf.com/v3/extract</span>
+          <span style="font-family:var(--mono);font-size:11.5px;color:var(--text-lo);">&nbsp;\</span>
+          <br>
+          &nbsp;&nbsp;
+          <span style="font-family:var(--mono);font-size:11.5px;color:var(--text-lo);">-H</span>
+          &nbsp;
+          <span style="font-family:var(--mono);font-size:11.5px;color:oklch(68% 0.15 145);">"Authorization: Bearer $CPDF_KEY"</span>
+          <span style="font-family:var(--mono);font-size:11.5px;color:var(--text-lo);">&nbsp;\</span>
+          <br>
+          &nbsp;&nbsp;
+          <span style="font-family:var(--mono);font-size:11.5px;color:var(--text-lo);">-F</span>
+          &nbsp;
+          <span style="font-family:var(--mono);font-size:11.5px;color:oklch(68% 0.15 145);">"file=@report.pdf"</span>
+          &nbsp;
+          <span style="font-family:var(--mono);font-size:11.5px;color:var(--text-lo);">-F</span>
+          &nbsp;
+          <span style="font-family:var(--mono);font-size:11.5px;color:oklch(68% 0.15 145);">"mode=ai_ready"</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Stats bar -->
+  <div class="stats-bar">
+    <div class="stat-item">
+      <div class="stat-num">50K<span>+</span></div>
+      <div class="stat-label">Developers</div>
+    </div>
+    <div class="stat-divider"></div>
+    <div class="stat-item">
+      <div class="stat-num">140<span>+</span></div>
+      <div class="stat-label">Countries</div>
+    </div>
+    <div class="stat-divider"></div>
+    <div class="stat-item">
+      <div class="stat-num"><span>&lt;</span>5min</div>
+      <div class="stat-label">Integration Time</div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
